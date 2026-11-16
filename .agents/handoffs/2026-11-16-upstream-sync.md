@@ -20,13 +20,14 @@
 
 - `go test ./pkg/jsplugin ./relay/channel/providerplugin -count=1 -timeout=5m` 通过。
 - provider plugin 路由回归测试通过：`TestGapsChainedRequests`、`TestGapsUpstreamWebSocket`、`TestGapsConfigAddressesAndURLs`、`TestPluginConverterPath`、`TestProviderChannelServesOnlyItsRoutes`。
-- 管理请求重定向回归测试通过：同源跳转、跨源凭据隔离及 origin 比较测试。
+- `go test ./controller -run '^(TestSendChannelRequestDoesNotForwardCredentialsAcrossRedirects|TestSendChannelRequestFollowsSameOriginRedirects|TestSameHTTPOrigin)$' -count=1 -timeout=3m` 通过；覆盖同源跳转、跨源凭据隔离及 origin 比较。
+- `go test ./router -run '^(TestGapsChainedRequests|TestGapsUpstreamWebSocket|TestGapsConfigAddressesAndURLs|TestPluginConverterPath|TestProviderChannelServesOnlyItsRoutes)$' -count=1 -timeout=5m` 通过。
 - 项目要求 Go 1.26.10；默认命令尝试下载该工具链时因本机权限失败，以上本地测试使用 Go 1.27.1 并设置 `GOTOOLCHAIN=local`。
 - 完整 GitHub CI 尚未运行；本地未构建或发布容器镜像。
 
 ## 发布状态与回滚
 
-- 候选分支已推送到 `origin/sync/upstream-20261116-final`，最新提交为 `8292e0f6a`；未创建 PR。
+- 候选分支已推送到 `origin/sync/upstream-20261116-final`。代码修复提交为 `8292e0f6a`，交接记录提交为 `14cb20b4a`；未创建 PR。
 - `.agents/github/CHECKS.md` 要求修复类 PR 提供影响与频率、部署来源、数据库和部署版本；这些运行环境事实尚待确认。
 - `ghcr.io/anlongvip/zhimoapi:manual-invoices` 未由本次同步覆盖，服务器未更新。
 - 推送候选后应向 `feat/manual-invoices` 提 PR，等待 GitHub CI 全绿再合并。合并到 `feat/manual-invoices` 会触发 `.github/workflows/zhimoapi-docker.yml` 发布 `manual-invoices` 标签。
