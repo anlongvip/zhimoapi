@@ -333,7 +333,12 @@ export const meta = {apiVersion: 1, key: "gaps-config", name: "Config", version:
 		t.Run(name, func(t *testing.T) {
 			harness := newRelayHarness(t)
 			other := newFakeUpstream(t)
-			registerRelayPlugin(t, configSource)
+			pluginSource := configSource
+			if tc.onOther {
+				allowedHost := strings.TrimPrefix(other.URL, "http://")
+				pluginSource = strings.Replace(pluginSource, `key: "gaps-config",`, `key: "gaps-config", allowedHosts: ["`+allowedHost+`"],`, 1)
+			}
+			registerRelayPlugin(t, pluginSource)
 			channel := harness.pluginChannel("gaps-config", "sk-static")
 			channel.SetOtherSettings(dto.ChannelOtherSettings{PluginConfig: json.RawMessage(strings.ReplaceAll(tc.config, "%OTHER%", other.URL))})
 			harness.install(t, channel)
@@ -357,13 +362,16 @@ export const meta = {apiVersion: 1, key: "gaps-config", name: "Config", version:
 	t.Run("a convertRequest url", func(t *testing.T) {
 		harness := newRelayHarness(t)
 		other := newFakeUpstream(t)
-		registerRelayPlugin(t, strings.ReplaceAll(`
-export const meta = {apiVersion: 1, key: "gaps-url", name: "URL", version: "1.0.0", author: {name: "Test"}, relay: [
+		// Plugin-selected URLs may receive channel credentials only when the
+		// administrator lists the destination host in meta.allowedHosts.
+		pluginSource := strings.NewReplacer("%OTHER%", other.URL, "%OTHER_HOST%", strings.TrimPrefix(other.URL, "http://")).Replace(`
+export const meta = {apiVersion: 1, key: "gaps-url", name: "URL", version: "1.0.0", author: {name: "Test"}, allowedHosts: ["%OTHER_HOST%"], relay: [
   {incoming_path: "/v1/chat/completions", upstream_path: "/chat", converter: "plugin", auth: {type: "header", name: "X-Vendor-Key", value: "key {api_key}"}}
 ]};
 export function convertRequest(ctx, req) { return {body: req.body, url: "%OTHER%/v9/generate?region=eu"}; }
 export function signRequest(ctx, req) { return {headers: {"X-Signed-Url": req.url}}; }
-`, "%OTHER%", other.URL)+passThroughConverters)
+		`)
+		registerRelayPlugin(t, pluginSource+passThroughConverters)
 		harness.install(t, harness.pluginChannel("gaps-url", "sk-static"))
 
 		outcome := harness.post(t, "/v1/chat/completions", relayTestBody)
@@ -381,12 +389,14 @@ export function signRequest(ctx, req) { return {headers: {"X-Signed-Url": req.ur
 	t.Run("a prepareRequest url on a native route", func(t *testing.T) {
 		harness := newRelayHarness(t)
 		other := newFakeUpstream(t)
-		registerRelayPlugin(t, strings.ReplaceAll(`
-export const meta = {apiVersion: 1, key: "gaps-prepare-url", name: "URL", version: "1.0.0", author: {name: "Test"}, relay: [
+		// The native route's prepareRequest URL follows the same host policy.
+		pluginSource := strings.NewReplacer("%OTHER%", other.URL, "%OTHER_HOST%", strings.TrimPrefix(other.URL, "http://")).Replace(`
+export const meta = {apiVersion: 1, key: "gaps-prepare-url", name: "URL", version: "1.0.0", author: {name: "Test"}, allowedHosts: ["%OTHER_HOST%"], relay: [
   {incoming_path: "/v1/chat/completions", upstream_path: "/chat", auth: {type: "query", name: "key", value: "{api_key}"}}
 ]};
 export function prepareRequest(ctx, req) { return {url: "%OTHER%/native/" + req.model + "/chat"}; }
-`, "%OTHER%", other.URL))
+		`)
+		registerRelayPlugin(t, pluginSource)
 		harness.install(t, harness.pluginChannel("gaps-prepare-url", "sk-static"))
 
 		outcome := harness.post(t, "/v1/chat/completions", relayTestBody)

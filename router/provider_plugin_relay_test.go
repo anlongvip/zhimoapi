@@ -1428,7 +1428,12 @@ export function signRequest(ctx, req) {
 				unused := "http://127.0.0.1:9/base"
 				channel.BaseURL = &unused
 			}
-			registerRelayPlugin(t, strings.NewReplacer("%UPSTREAM%", upstreamPath, "%PATH%", choosePath).Replace(source))
+			pluginSource := strings.NewReplacer("%UPSTREAM%", upstreamPath, "%PATH%", choosePath).Replace(source)
+			if tc.fullURL {
+				allowedHost := strings.TrimPrefix(harness.upstream.URL, "http://")
+				pluginSource = strings.Replace(pluginSource, `key: "relay-path",`, `key: "relay-path", allowedHosts: ["`+allowedHost+`"],`, 1)
+			}
+			registerRelayPlugin(t, pluginSource)
 			harness.install(t, channel)
 
 			outcome := harness.post(t, "/v1/chat/completions", tc.body)

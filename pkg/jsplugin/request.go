@@ -16,9 +16,15 @@ func ValidateRequestURL(requestURL, baseURL string, allowedHosts []string) error
 	if err != nil || request.Scheme == "" || request.Host == "" {
 		return fmt.Errorf("plugin request URL must be absolute")
 	}
+	if !isRequestScheme(request.Scheme) {
+		return fmt.Errorf("plugin request URL must use HTTP or WebSocket")
+	}
 	base, err := url.Parse(baseURL)
-	if err != nil || base.Host == "" {
+	if err != nil || base.Host == "" || !isHTTPScheme(base.Scheme) {
 		return fmt.Errorf("channel base URL is invalid")
+	}
+	if isSecureScheme(base.Scheme) && !isSecureScheme(request.Scheme) {
+		return fmt.Errorf("plugin request URL cannot downgrade from HTTPS to HTTP")
 	}
 	if canonicalHost(request) == canonicalHost(base) || hostAllowed(request, allowedHosts) {
 		return nil
@@ -79,8 +85,24 @@ func ValidateRequestHeaders(headers map[string]string) error {
 func canonicalHost(value *url.URL) string {
 	host := strings.ToLower(value.Hostname())
 	port := value.Port()
-	if port == "" || port == "80" && value.Scheme == "http" || port == "443" && value.Scheme == "https" {
+	if port == "" || port == "80" && isHTTPPlainScheme(value.Scheme) || port == "443" && isSecureScheme(value.Scheme) {
 		return host
 	}
 	return net.JoinHostPort(host, port)
+}
+
+func isRequestScheme(scheme string) bool {
+	return isHTTPScheme(scheme) || strings.EqualFold(scheme, "ws") || strings.EqualFold(scheme, "wss")
+}
+
+func isHTTPScheme(scheme string) bool {
+	return strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https")
+}
+
+func isHTTPPlainScheme(scheme string) bool {
+	return strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "ws")
+}
+
+func isSecureScheme(scheme string) bool {
+	return strings.EqualFold(scheme, "https") || strings.EqualFold(scheme, "wss")
 }

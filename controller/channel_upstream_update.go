@@ -577,7 +577,42 @@ func sendChannelRequest(channel *model.Channel, request *http.Request) (*http.Re
 	if err != nil {
 		return nil, err
 	}
-	return client.Do(request)
+	managementClient := *client
+	checkRedirect := client.CheckRedirect
+	managementClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) == 0 || next.URL.User != nil || !sameHTTPOrigin(via[len(via)-1].URL, next.URL) {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		if checkRedirect != nil {
+			return checkRedirect(next, via)
+		}
+		return nil
+	}
+	return managementClient.Do(request)
+}
+
+func sameHTTPOrigin(left, right *url.URL) bool {
+	if left == nil || right == nil || !strings.EqualFold(left.Scheme, right.Scheme) || !strings.EqualFold(left.Hostname(), right.Hostname()) {
+		return false
+	}
+	return httpURLPort(left) == httpURLPort(right)
+}
+
+func httpURLPort(value *url.URL) string {
+	if port := value.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(value.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	default:
+		return ""
+	}
 }
 
 func updateChannelUpstreamModelSettings(channel *model.Channel, settings dto.ChannelOtherSettings, updateModels bool) error {

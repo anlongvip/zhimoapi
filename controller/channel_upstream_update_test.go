@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -143,6 +144,81 @@ func TestFetchAdvancedCustomModelsRejectsNonOKResponse(t *testing.T) {
 	models, err := fetchChannelUpstreamModelIDs(channel)
 	require.ErrorContains(t, err, "status code: 502")
 	require.Nil(t, models)
+}
+
+func TestSendChannelRequestDoesNotForwardCredentialsAcrossRedirects(t *testing.T) {
+	var targetRequests atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetRequests.Add(1)
+		_, _ = w.Write([]byte(r.Header.Get("X-Channel-Credential")))
+	}))
+	defer target.Close()
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer upstream.Close()
+
+	request, err := http.NewRequest(http.MethodGet, upstream.URL, nil)
+	require.NoError(t, err)
+	request.Header.Set("X-Channel-Credential", "secret-value")
+
+	response, err := sendChannelRequest(&model.Channel{}, request)
+	require.NoError(t, err)
+	defer response.Body.Close()
+
+	require.Equal(t, http.StatusFound, response.StatusCode)
+	require.Zero(t, targetRequests.Load())
+}
+
+func TestSendChannelRequestFollowsSameOriginRedirects(t *testing.T) {
+	var targetRequests atomic.Int32
+	var targetCredential string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/final", http.StatusFound)
+			return
+		}
+		targetRequests.Add(1)
+		targetCredential = r.Header.Get("X-Channel-Credential")
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer upstream.Close()
+
+	request, err := http.NewRequest(http.MethodGet, upstream.URL+"/redirect", nil)
+	require.NoError(t, err)
+	request.Header.Set("X-Channel-Credential", "secret-value")
+
+	response, err := sendChannelRequest(&model.Channel{}, request)
+	require.NoError(t, err)
+	defer response.Body.Close()
+
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.EqualValues(t, 1, targetRequests.Load())
+	require.Equal(t, "secret-value", targetCredential)
+}
+
+func TestSameHTTPOrigin(t *testing.T) {
+	tests := []struct {
+		name  string
+		left  string
+		right string
+		want  bool
+	}{
+		{name: "case and explicit default port", left: "https://api.example", right: "https://API.example:443/final", want: true},
+		{name: "same non-default port", left: "http://api.example:8080", right: "http://API.example:8080/final", want: true},
+		{name: "different scheme", left: "https://api.example", right: "http://api.example/final"},
+		{name: "different port", left: "https://api.example", right: "https://api.example:8443/final"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			left, err := url.Parse(test.left)
+			require.NoError(t, err)
+			right, err := url.Parse(test.right)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, sameHTTPOrigin(left, right))
+		})
+	}
 }
 
 func TestFetchAdvancedCustomModelsRedactsQueryKeyFromTransportErrors(t *testing.T) {

@@ -186,3 +186,42 @@ export function parseBalance(ctx, res) { return {amount: JSON.parse(res.body).us
 		assert.Equal(t, int32(1), vendorRequests.Load())
 	})
 }
+
+func TestFetchModelListURLNeedsAnAllowedHost(t *testing.T) {
+	var targetRequests atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetRequests.Add(1)
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	t.Cleanup(target.Close)
+	base := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(base.Close)
+	plugin, err := jsplugin.NewRegistry().Register(fmt.Sprintf(`
+export const meta = {
+  apiVersion: 1, key: "mgmt-model-list-elsewhere", name: "Elsewhere", version: "1.0.0", author: {name: "Test"},
+  relay: [{incoming_path: "/v1/models", upstream_path: %q, converter: "plugin"}],
+};
+export function convertResponse(ctx, res) { return {body: {object: "list", data: []}}; }
+`, target.URL+"/models"), jsplugin.Options{})
+	require.NoError(t, err)
+	info := &relaycommon.RelayInfo{
+		RelayFormat:    types.RelayFormatOpenAI,
+		RequestURLPath: dto.AdvancedCustomModelListPath,
+		ChannelMeta: &relaycommon.ChannelMeta{
+			ChannelType:    constant.ChannelTypeTaskPlugin,
+			ChannelBaseUrl: base.URL,
+			ApiKey:         "sk-model-list",
+			ChannelOtherSettings: dto.ChannelOtherSettings{
+				AdvancedCustom: plugin.Meta.ChannelRelayConfig(nil),
+			},
+		},
+	}
+
+	_, err = FetchModelList(context.Background(), plugin, info, ManagementClient{
+		Override: func(http.Header, string) error { return nil },
+		Send:     http.DefaultClient.Do,
+	})
+
+	require.ErrorContains(t, err, "is not allowed")
+	require.Zero(t, targetRequests.Load())
+}

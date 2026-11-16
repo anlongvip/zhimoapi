@@ -88,19 +88,25 @@ func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 	requestURL, err := a.Adaptor.GetRequestURL(info)
-	if err != nil || a.credential == nil || len(a.credential.Query) == 0 {
+	if err != nil {
 		return requestURL, err
 	}
-	parsed, err := url.Parse(requestURL)
-	if err != nil {
-		return "", err
+	if a.credential != nil && len(a.credential.Query) > 0 {
+		parsed, parseErr := url.Parse(requestURL)
+		if parseErr != nil {
+			return "", parseErr
+		}
+		query := parsed.Query()
+		for name, value := range a.credential.Query {
+			query.Set(name, value)
+		}
+		parsed.RawQuery = query.Encode()
+		requestURL = parsed.String()
 	}
-	query := parsed.Query()
-	for name, value := range a.credential.Query {
-		query.Set(name, value)
+	if err = jsplugin.ValidateRequestURL(requestURL, info.ChannelBaseUrl, a.plugin.Meta.AllowedHosts); err != nil {
+		return "", types.NewError(fmt.Errorf("plugin %s request URL: %w", a.plugin.Meta.Key, err), types.ErrorCodeBadResponse)
 	}
-	parsed.RawQuery = query.Encode()
-	return parsed.String(), nil
+	return requestURL, nil
 }
 
 func (a *Adaptor) SetupRequestHeader(c *gin.Context, header *http.Header, info *relaycommon.RelayInfo) error {

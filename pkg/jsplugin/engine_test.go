@@ -1288,9 +1288,15 @@ func TestValidateRequestURL(t *testing.T) {
 		{name: "approved host", requestURL: "https://upload.example.com/task", baseURL: "https://api.example.com", allowedHosts: []string{"upload.example.com"}},
 		{name: "approved host with port", requestURL: "http://192.168.1.10:8080/task", baseURL: "http://192.168.1.10:8000", allowedHosts: []string{"192.168.1.10:8080"}},
 		{name: "approved host with explicit default port", requestURL: "https://upload.example.com/task", baseURL: "https://api.example.com", allowedHosts: []string{"upload.example.com:443"}},
+		{name: "websocket secure default port", requestURL: "wss://api.example.com/task", baseURL: "https://api.example.com"},
+		{name: "http upgrades to https", requestURL: "https://api.example.com/task", baseURL: "http://api.example.com"},
+		{name: "https cannot downgrade to http", requestURL: "http://api.example.com/task", baseURL: "https://api.example.com", wantError: "downgrade"},
+		{name: "https cannot downgrade to ws", requestURL: "ws://api.example.com/task", baseURL: "https://api.example.com", wantError: "downgrade"},
+		{name: "https cannot downgrade on an allowed host", requestURL: "http://upload.example.com/task", baseURL: "https://api.example.com", allowedHosts: []string{"upload.example.com"}, wantError: "downgrade"},
 		{name: "approved host port mismatch", requestURL: "http://192.168.1.10:9000/task", baseURL: "http://192.168.1.10:8000", allowedHosts: []string{"192.168.1.10:8080"}, wantError: "not allowed"},
 		{name: "subdomain is not implicit", requestURL: "https://evil.api.example.com/task", baseURL: "https://api.example.com", wantError: "not allowed"},
 		{name: "userinfo trick", requestURL: "https://api.example.com@evil.example/task", baseURL: "https://api.example.com", wantError: "not allowed"},
+		{name: "unsupported scheme", requestURL: "ftp://api.example.com/task", baseURL: "https://api.example.com", wantError: "HTTP or WebSocket"},
 		{name: "relative URL", requestURL: "/v1/task", baseURL: "https://api.example.com", wantError: "absolute"},
 	}
 	for _, test := range tests {
