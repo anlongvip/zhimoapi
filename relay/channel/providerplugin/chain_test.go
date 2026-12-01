@@ -36,7 +36,7 @@ export const meta = {
 			UpstreamModelName: "test-model",
 			ApiKey:            "sk-sensitive",
 			ChannelOtherSettings: dto.ChannelOtherSettings{
-				AdvancedCustom: plugin.Meta.ChannelRelayConfig(nil),
+				AdvancedCustom: plugin.Meta.ChannelRelayConfig(nil, nil),
 			},
 		},
 	}
