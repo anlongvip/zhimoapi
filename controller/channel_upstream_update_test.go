@@ -191,8 +191,13 @@ func TestSendChannelRequestFollowsSameOriginRedirects(t *testing.T) {
 	require.NoError(t, err)
 	fetchSetting := system_setting.GetFetchSetting()
 	previousAllowedPorts := slices.Clone(fetchSetting.AllowedPorts)
+	previousAllowPrivateIP := fetchSetting.AllowPrivateIp
 	fetchSetting.AllowedPorts = append(slices.Clone(previousAllowedPorts), upstreamURL.Port())
-	t.Cleanup(func() { fetchSetting.AllowedPorts = previousAllowedPorts })
+	fetchSetting.AllowPrivateIp = true
+	t.Cleanup(func() {
+		fetchSetting.AllowedPorts = previousAllowedPorts
+		fetchSetting.AllowPrivateIp = previousAllowPrivateIP
+	})
 
 	request, err := http.NewRequest(http.MethodGet, upstream.URL+"/redirect", nil)
 	require.NoError(t, err)
