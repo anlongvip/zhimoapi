@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -184,6 +186,13 @@ func TestSendChannelRequestFollowsSameOriginRedirects(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	defer upstream.Close()
+
+	upstreamURL, err := url.Parse(upstream.URL)
+	require.NoError(t, err)
+	fetchSetting := system_setting.GetFetchSetting()
+	previousAllowedPorts := slices.Clone(fetchSetting.AllowedPorts)
+	fetchSetting.AllowedPorts = append(slices.Clone(previousAllowedPorts), upstreamURL.Port())
+	t.Cleanup(func() { fetchSetting.AllowedPorts = previousAllowedPorts })
 
 	request, err := http.NewRequest(http.MethodGet, upstream.URL+"/redirect", nil)
 	require.NoError(t, err)
