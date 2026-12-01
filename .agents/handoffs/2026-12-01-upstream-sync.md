@@ -24,6 +24,6 @@
 
 ## 发布状态
 
-- 候选代码尚未推送或创建 PR。
-- 后续按项目流程向 `feat/manual-invoices` 提 PR，等待 GitHub CI 完成，再合并并核对 `manual-invoices` 镜像 revision。
+- 候选分支 `sync/upstream-20261201` 已推送；PR #15 已向 `feat/manual-invoices` 提交，GitHub CI 待完成。
+- CI 全绿后再合并，并核对 `manual-invoices` 镜像 revision 与本次合并提交一致。
 - 生产服务未更新。
